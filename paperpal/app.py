@@ -55,9 +55,11 @@ def contact(config, path, method="GET", data=None):
         if path == "/join" and e.code in (400, 403):
             raise ValueError("Check the six words or ask for a fresh code.") from e
         raise ValueError(
-            {401: "Key rejected.", 429: "Mailbox busy. Try again later."}.get(
-                e.code, "Mailbox error. Check the relay URL."
-            )
+            {
+                401: "Mailbox disconnected. Check Settings.",
+                409: "Setup queue full (12 receipts).",
+                429: "Mailbox busy. Try again later.",
+            }.get(e.code, "Mailbox error. Check the relay URL.")
         ) from e
     except (URLError, OSError) as e:
         raise ValueError("Cannot reach the mailbox. Check your connection.") from e
@@ -70,6 +72,7 @@ def create(folder, port=8765, *, sender_only=False, label=""):
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     dbfile = folder / "paperpal.sqlite"
     guard = threading.Lock()
+    wake = threading.Event()
     state = {"error": ""}
 
     def sql(query, args=()):
@@ -140,6 +143,19 @@ def create(folder, port=8765, *, sender_only=False, label=""):
         details = json.loads(info)
         return jsonify(owner=details.get("owner", False), peer=details.get("peer", ""))
 
+    @app.get("/held-list")
+    def held():
+        data, _ = contact(config(), "/held")
+        return jsonify(ids=json.loads(data)["ids"])
+
+    @app.route("/held/<int:number>", methods=["GET", "POST"])
+    def held_item(number):
+        method = "DELETE" if request.method == "POST" else "GET"
+        data, _ = contact(config(), f"/held/{number}", method)
+        if method == "DELETE":
+            return jsonify(ok=True)
+        return Response(paper.png(paper.decode(data)), mimetype="image/png")
+
     @app.post("/invite")
     def invite():
         data, _ = contact(config(), "/invite", "POST")
@@ -156,6 +172,7 @@ def create(folder, port=8765, *, sender_only=False, label=""):
         old, secret, _ = config()
         key = request.form["key"].strip() or (secret if url == old else "")
         words = request.form.get("words", "").strip()
+        released = 0
         if words:
             if old:
                 raise ValueError("Disconnect before joining a new printer.")
@@ -163,7 +180,9 @@ def create(folder, port=8765, *, sender_only=False, label=""):
                 raise ValueError("Enter all six words in order.")
             url = url or "https://bobbby.online/paperpal"
             data, _ = contact((url, "", False), "/join", "POST", words.encode())
-            key = json.loads(data)["token"]
+            result = json.loads(data)
+            key = result["token"]
+            released = result.get("released", 0)
         new = (url, key, int("auto" in request.form))
         if url and not words:
             data, _ = contact(new, "/check")
@@ -174,7 +193,8 @@ def create(folder, port=8765, *, sender_only=False, label=""):
             if url:
                 db.execute("INSERT INTO config VALUES(?,?,?)", new)
             state["error"] = ""
-        return jsonify(ok=True)
+        wake.set()
+        return jsonify(ok=True, released=released)
 
     @app.post("/preview")
     def preview():
@@ -204,7 +224,7 @@ def create(folder, port=8765, *, sender_only=False, label=""):
                 "USB print failed. Check power, connection, permissions and paper before retrying."
             ) from e
 
-    @app.post("/<any(print,send):action>")
+    @app.post("/<any(print,send,held):action>")
     def submit(action):
         try:
             page = paper.decode(request.get_data())
@@ -213,7 +233,12 @@ def create(folder, port=8765, *, sender_only=False, label=""):
         if action == "print":
             write(page)
         else:
-            contact(config(), "/mail", "POST", paper.png(page))
+            contact(
+                config(),
+                "/held" if action == "held" else "/mail",
+                "POST",
+                paper.png(page),
+            )
         return jsonify(ok=True)
 
     @app.get("/inbox/<int:number>")
@@ -237,7 +262,7 @@ def create(folder, port=8765, *, sender_only=False, label=""):
             print_mail(number)
         return jsonify(ok=True)
 
-    def poll():
+    def receive_one():
         import hashlib
 
         current = config()
@@ -264,6 +289,13 @@ def create(folder, port=8765, *, sender_only=False, label=""):
                     print_mail(rows[0][0])
             contact(current, "/mail/" + str(int(number)), "DELETE")
         state["error"] = ""
+        return bool(data)
+
+    def poll():
+        # Drain bursts without an eight-second pause between receipts.
+        for _ in range(12):
+            if not receive_one():
+                break
 
     def listener():
         while True:
@@ -275,7 +307,8 @@ def create(folder, port=8765, *, sender_only=False, label=""):
                     if isinstance(e, ValueError)
                     else "Mailbox unavailable. Retrying soon."
                 )
-            time.sleep(8)
+            wake.wait(8)
+            wake.clear()
 
     app.poll = poll
     app.listener = listener

@@ -60,6 +60,8 @@ def create(database, keys):
             id INTEGER PRIMARY KEY AUTOINCREMENT, recipient INTEGER,
             created INTEGER, body BLOB)""")
 
+        db.execute("""CREATE TABLE IF NOT EXISTS held(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, body BLOB NOT NULL)""")
         db.execute("""CREATE TABLE IF NOT EXISTS pairing(
             id INTEGER PRIMARY KEY CHECK(id=1), phrase BLOB, expires INTEGER,
             attempts INTEGER, guest BLOB)""")
@@ -80,6 +82,10 @@ def create(database, keys):
                 return
         if header.startswith(b"Bearer ") and len(header) == 50:
             g.db = sqlite3.connect(database)
+            # Keep guest authorization and mailbox reads in one snapshot.
+            # A replaced client cannot race the release of the setup queue.
+            if request.endpoint in ("receive", "acknowledge"):
+                g.db.execute("BEGIN" if request.method == "GET" else "BEGIN IMMEDIATE")
             guest = g.db.execute("SELECT guest FROM pairing").fetchone()[0]
             if guest and secrets.compare_digest(
                 guest, digest(header[7:].decode("latin1"))
@@ -147,9 +153,50 @@ def create(database, keys):
             if secrets.compare_digest(phrase, digest(" ".join(words))):
                 token = secrets.token_urlsafe(32)
                 db.execute("UPDATE pairing SET phrase=NULL, guest=?", (digest(token),))
-                return jsonify(token=token)
+                # Start the delivery window at pairing, even after a long shipment.
+                db.execute(
+                    """INSERT INTO mail(recipient,created,body)
+                              SELECT 1,?,body FROM held ORDER BY id""",
+                    (int(time.time()),),
+                )
+                released = db.execute("SELECT changes()").fetchone()[0]
+                db.execute("DELETE FROM held")
+                return jsonify(token=token, released=released)
             db.execute("UPDATE pairing SET attempts=attempts+1")
         abort(403)
+
+    @app.route("/held", methods=["GET", "POST"])
+    def setup_queue():
+        if g.me != 0:
+            abort(403)
+        if request.method in ("GET", "HEAD"):
+            return jsonify(
+                ids=[r[0] for r in g.db.execute("SELECT id FROM held ORDER BY id")]
+            )
+        try:
+            body = png(decode(request.get_data()))
+        except Exception:
+            abort(400)
+        with g.db as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT count(*) FROM held").fetchone()[0] >= 12:
+                abort(409)
+            row = db.execute("INSERT INTO held(body) VALUES(?)", (body,))
+        return jsonify(id=row.lastrowid), 201
+
+    @app.route("/held/<int:number>", methods=["GET", "DELETE"])
+    def held_item(number):
+        if g.me != 0:
+            abort(403)
+        with g.db as db:
+            if request.method == "DELETE":
+                if not db.execute("DELETE FROM held WHERE id=?", (number,)).rowcount:
+                    abort(404)
+                return "", 204
+            item = db.execute("SELECT body FROM held WHERE id=?", (number,)).fetchone()
+            if not item:
+                abort(404)
+            return Response(item[0], mimetype="image/png")
 
     @app.post("/mail")
     def send():

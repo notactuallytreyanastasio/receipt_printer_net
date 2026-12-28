@@ -162,3 +162,29 @@ class Pair(unittest.TestCase):
         ):
             for client, name in zip(self.clients, ["South", "North"]):
                 self.assertEqual(client.get("/owner", base_url=BASE).json["peer"], name)
+
+    def test_hold_until_next_pairing(self):
+        owner, old = self.clients
+        notes = [png(render(f"Page {i}")) for i in range(3)]
+        for note in notes:
+            self.assertEqual(post(owner, "/held", note).status_code, 200)
+        self.assertEqual(owner.get("/held-list", base_url=BASE).json["ids"], [1, 2, 3])
+        self.assertEqual(owner.get("/held/2", base_url=BASE).data, notes[1])
+        self.b.poll()
+        self.assertEqual(old.get("/inbox/1", base_url=BASE).status_code, 404)
+        words = post(owner, "/invite", {}).json["words"]
+        with tempfile.TemporaryDirectory() as folder:
+            new = create(folder)
+            c = new.test_client()
+            result = post(
+                c, "/settings", dict(url=self.url, key="", words=words, auto="on")
+            )
+            self.assertEqual(result.json["released"], 3)
+            with patch("paperpal.printout.print_image") as output:
+                new.poll()
+                self.assertEqual(
+                    [png(call.args[0]) for call in output.call_args_list], notes
+                )
+                new.poll()
+                self.assertEqual(output.call_count, 3)
+            self.assertEqual(owner.get("/held-list", base_url=BASE).json["ids"], [])

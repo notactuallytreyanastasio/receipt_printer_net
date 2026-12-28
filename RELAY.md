@@ -75,6 +75,10 @@ Optional server variables `PAPERPAL_NAME_A` and `PAPERPAL_NAME_B` label the send
 
 POST /invite requires owner access. POST /join exchanges a single-use phrase for a guest credential. DELETE /invite revokes guest access and outstanding codes. Key B remains valid for administration. Rotating B also invalidates guest credentials and pending codes.
 
+## Setup queue
+
+Only key A can list or add receipts at `/held` or read and remove one at `/held/{id}`. The relay stores up to 12 images in SQLite until removed or released. A successful `POST /join` rotates the guest credential and moves the queue into mailbox B in a single transaction. The seven-day delivery period begins at that point. Revoking a code leaves the queue in place. Review it before pairing a replacement device.
+
 ## Delivery and privacy
 
 The relay accepts monochrome PNGs only, up to 576 × 2400 dots and 256,000 bytes. Each key sends only to its counterpart and reads only its own mailbox. Limits are six messages per minute per destination and 100 waiting receipts. Messages expire after seven days. The next successful send cleans up old rows. The relay operator can read messages in transit through the service and in storage. There is no end-to-end encryption.

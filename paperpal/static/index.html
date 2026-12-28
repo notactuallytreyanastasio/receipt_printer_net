@@ -105,6 +105,13 @@
                 <option value="ink">Black and white</option>
               </select>
             </div>
+            <div id="queueControls" hidden>
+              <label class="check"
+                ><input type="checkbox" id="hold" /> Hold until next
+                pairing</label
+              >
+              <button type="button" id="review">Setup queue</button>
+            </div>
             <div class="actions">
               <button id="print" class="primary" disabled>Print here</button>
               <button id="send" type="button">
@@ -135,6 +142,18 @@
         </aside>
       </div>
     </main>
+    <dialog id="queue">
+      <div class="titlebar">
+        <h2>Setup queue</h2>
+        <button id="closeQueue" aria-label="Close queue">×</button>
+      </div>
+      <p>
+        These receipts go to the next computer that enters a valid code, in the
+        order shown.
+      </p>
+      <div id="queued"></div>
+      <p role="status" id="queueStatus"></p>
+    </dialog>
     <dialog id="settings">
       <form id="pair">
         <div class="titlebar">
@@ -143,6 +162,10 @@
         </div>
         <div id="join">
           <p>Separate the six words with spaces or hyphens.</p>
+          <p>
+            Waiting receipts will appear in Inbox. To print them on arrival,
+            enable automatic printing before pairing.
+          </p>
           <label
             >Pairing code<input
               name="words"

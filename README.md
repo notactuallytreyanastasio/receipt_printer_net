@@ -38,6 +38,12 @@ Each code works once and expires after 15 minutes or eight incorrect attempts. C
 
 The relay holds undelivered receipts for seven days. While running, Paperpal checks for messages about every eight seconds. Open **Inbox** to view or reprint a receipt. **Sent to USB** confirms data transfer. Check the paper before retrying.
 
+## Queue receipts before setup
+
+On the owner computer, select **Hold until next pairing** in Compose. Write a message or select an image, then choose **Add to queue**. Open **Setup queue** to review or remove receipts. Clear the checkbox to resume normal sending.
+
+The relay holds up to 12 receipts until the next successful six-word pairing. Existing receivers cannot retrieve them. A code that expires unused leaves the queue intact. After pairing, Inbox opens and downloads the receipts in order. Select **Print incoming receipts automatically** before pairing if you want them to print as they arrive.
+
 ## Startup and automatic printing
 
 | Setting | Behavior |

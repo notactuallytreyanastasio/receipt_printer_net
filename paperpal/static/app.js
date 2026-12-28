@@ -1,4 +1,7 @@
 const $ = (id) => document.getElementById(id);
+let pendingSetup = false,
+  firstSetupID = 0,
+  checkingSetup = false;
 let peer = "",
   peerURL = null;
 let state = {},
@@ -28,6 +31,7 @@ function buttons() {
   $("send").disabled = busy || (!!state.url && !receipt);
   $("test").textContent = sample ? "Clear test receipt" : "Load test receipt";
   $("test").disabled = busy;
+  $("hold").disabled = busy;
   $("save").disabled = !receipt;
   $("again").disabled = busy || !receipt;
 }
@@ -108,26 +112,88 @@ $("test").onclick = () => {
   $("remove").hidden = $("modes").hidden = !sample;
   update();
 };
-$("editor").oninput = update;
+$("editor").oninput = (e) => {
+  if (e.target !== $("hold")) update();
+};
 $("save").onclick = () => {
   const link = document.createElement("a");
   link.href = $("preview").src;
   link.download = "receipt.png";
   link.click();
 };
+async function queueList() {
+  const res = await fetch("/held-list");
+  const data = await res.json();
+  if (!res.ok) throw Error(data.error || "Cannot load setup queue.");
+  $("review").textContent = "Setup queue (" + data.ids.length + ")";
+  return data.ids;
+}
+function sendLabel() {
+  $("destination").textContent = $("hold").checked
+    ? "Add to queue"
+    : peer
+      ? "Send to " + peer
+      : state.url
+        ? "Send receipt"
+        : "Pair printers";
+}
+$("hold").onchange = sendLabel;
+$("closeQueue").onclick = () => $("queue").close();
+async function reviewQueue() {
+  if (!$("queue").open) $("queue").showModal();
+  $("queued").replaceChildren();
+  $("queueStatus").textContent = "Loading…";
+  try {
+    const ids = await queueList();
+    $("queueStatus").textContent = ids.length ? "" : "No receipts waiting.";
+    ids.forEach((id, i) => {
+      const row = document.createElement("div");
+      const img = document.createElement("img");
+      img.src = "/held/" + id;
+      img.alt = "Receipt " + (i + 1);
+      const remove = document.createElement("button");
+      remove.textContent = "Remove";
+      remove.onclick = async () => {
+        if (!confirm("Remove receipt " + (i + 1) + " from the setup queue?"))
+          return;
+        remove.disabled = true;
+        try {
+          await post("/held/" + id);
+          await reviewQueue();
+        } catch (e) {
+          remove.disabled = false;
+          $("queueStatus").textContent = e.message;
+        }
+      };
+      row.append(String(i + 1), img, remove);
+      $("queued").append(row);
+    });
+  } catch (e) {
+    $("queueStatus").textContent = e.message;
+  }
+}
+$("review").onclick = reviewQueue;
 async function submit(path) {
   if (busy) return;
   busy = true;
   buttons();
-  $("feedback").textContent = path === "/send" ? "Sending…" : "Printing…";
+  $("feedback").textContent =
+    path === "/held"
+      ? "Adding to queue…"
+      : path === "/send"
+        ? "Sending…"
+        : "Printing…";
   try {
     await post(path, path.startsWith("/inbox") ? null : receipt);
+    if (path === "/held") queueList().catch(() => {});
     $("feedback").textContent =
-      path === "/send"
-        ? peer
-          ? "Delivered to " + peer + "’s mailbox."
-          : "Delivered to the other mailbox."
-        : "Sent to the printer.";
+      path === "/held"
+        ? "Queued for the next pairing."
+        : path === "/send"
+          ? peer
+            ? "Delivered to " + peer + "’s mailbox."
+            : "Delivered to the other mailbox."
+          : "Sent to the printer.";
     refresh();
   } catch (e) {
     $("feedback").textContent = e.message;
@@ -140,7 +206,8 @@ $("editor").onsubmit = (e) => {
   e.preventDefault();
   submit("/print");
 };
-$("send").onclick = () => (state.url ? submit("/send") : settings());
+$("send").onclick = () =>
+  state.url ? submit($("hold").checked ? "/held" : "/send") : settings();
 $("again").onclick = () => submit("/inbox/" + selected);
 function settings() {
   const f = $("pair").elements;
@@ -180,6 +247,18 @@ $("invite").onclick = async () => {
   $("invite").disabled = true;
   $("error").textContent = "";
   try {
+    const waiting = await queueList();
+    if (
+      waiting.length &&
+      !confirm(
+        "The next computer to use this code will receive " +
+          waiting.length +
+          " queued " +
+          (waiting.length === 1 ? "receipt" : "receipts") +
+          ". Create the code?",
+      )
+    )
+      return;
     const data = await (await post("/invite")).json();
     if ($("settings").open) {
       $("words").textContent = data.words;
@@ -226,8 +305,28 @@ $("pair").onsubmit = async (e) => {
   }
   $("savePair").disabled = true;
   try {
-    await post("/settings", form);
+    const result = await (await post("/settings", form)).json();
     $("settings").close();
+    if (result.released) {
+      firstSetupID = state.inbox?.[0]?.[0] || 0;
+      pendingSetup = true;
+      checkingSetup = true;
+      selected = undefined;
+      tab(true);
+      $("feedback").textContent = "Receiving queued receipts…";
+      await refresh();
+      for (let i = 0; i < 12 && pendingSetup; i++) {
+        if (
+          state.inbox.filter(([id]) => id > firstSetupID).length >=
+          result.released
+        )
+          break;
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        await refresh();
+      }
+      checkingSetup = false;
+      return;
+    }
     await refresh();
     $("feedback").textContent = state.url
       ? "Mailbox connected."
@@ -241,19 +340,34 @@ $("pair").onsubmit = async (e) => {
 async function letters() {
   const list = $("letters");
   list.replaceChildren();
-  const items = state.inbox || [];
+  const items = [...(state.inbox || [])];
+  if (pendingSetup) {
+    items.splice(
+      0,
+      items.length,
+      ...items.filter(([id]) => id > firstSetupID).reverse(),
+      ...items.filter(([id]) => id <= firstSetupID),
+    );
+  }
   $("again").hidden = !items.length || state.senderOnly;
   if (!items.length) {
-    list.textContent = state.url
-      ? "No receipts yet."
-      : "Open Settings to pair this computer.";
+    list.textContent = checkingSetup
+      ? "Checking mailbox…"
+      : state.url
+        ? "No receipts yet."
+        : "Open Settings to pair this computer.";
     show(null, "No receipt selected");
     return;
   }
   if (!items.some(([id]) => id === selected)) selected = items[0][0];
   for (const [id, date, status] of items) {
     const b = document.createElement("button");
-    b.textContent = new Date(date * 1000).toLocaleString() + " · " + status;
+    b.textContent =
+      (pendingSetup && id > firstSetupID
+        ? "Receipt " + (items.findIndex((x) => x[0] === id) + 1)
+        : new Date(date * 1000).toLocaleString()) +
+      " · " +
+      status;
     b.onclick = () => {
       selected = id;
       letters();
@@ -275,6 +389,10 @@ async function letters() {
 function tab(inbox) {
   clearTimeout(timer);
   revision++;
+  if (!inbox) {
+    pendingSetup = false;
+    checkingSetup = false;
+  }
   $("editor").hidden = $("test").hidden = inbox;
   $("inbox").hidden = !inbox;
   $("mail").classList.toggle("active", inbox);
@@ -293,6 +411,8 @@ async function refresh() {
   try {
     state = await (await fetch("/status")).json();
     if (peerURL !== state.url) {
+      $("queueControls").hidden = true;
+      $("hold").checked = false;
       peerURL = state.url;
       peer = "";
       $("destination").textContent = state.url
@@ -306,6 +426,8 @@ async function refresh() {
             const data = await r.json();
             if (peerURL !== url) return;
             peer = data.peer || "";
+            $("queueControls").hidden = !data.owner;
+            if (data.owner) queueList().catch(() => {});
             $("destination").textContent = peer
               ? "Send to " + peer
               : "Send receipt";
@@ -320,6 +442,12 @@ async function refresh() {
           });
       }
     }
+    if (
+      pendingSetup &&
+      state.inbox.some(([id]) => id > firstSetupID) &&
+      $("feedback").textContent.startsWith("Receiving ")
+    )
+      $("feedback").textContent = "";
     $("print").hidden = !!state.senderOnly;
     $("send").classList.toggle("primary", !!state.senderOnly);
     buttons();
@@ -345,3 +473,6 @@ async function refresh() {
 update();
 refresh();
 setInterval(refresh, 5000);
+window.addEventListener("focus", () => {
+  if (!$("queueControls").hidden) queueList().catch(() => {});
+});
