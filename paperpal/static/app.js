@@ -1,0 +1,321 @@
+const $ = (id) => document.getElementById(id);
+let peer = "",
+  peerURL = null;
+let state = {},
+  align = "center",
+  sample = true,
+  receipt,
+  timer,
+  revision = 0,
+  selected,
+  busy = false,
+  lastList = "";
+const post = async (path, body) => {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "X-Paperpal": "1" },
+    body,
+  });
+  if (!res.ok)
+    throw Error(
+      (await res.json().catch(() => ({}))).error ||
+        "Something went wrong. Please try again.",
+    );
+  return res;
+};
+function buttons() {
+  $("print").disabled = $("send").disabled = busy || !receipt;
+  $("save").disabled = !receipt;
+  $("again").disabled = busy;
+}
+function show(blob, empty = "") {
+  receipt = blob;
+  URL.revokeObjectURL($("preview").src);
+  if (blob) $("preview").src = URL.createObjectURL(blob);
+  $("paper").hidden = !!empty || !blob;
+  $("empty").hidden = !!blob;
+  $("empty").textContent = empty;
+  buttons();
+}
+function update() {
+  const n = ++revision;
+  clearTimeout(timer);
+  $("feedback").textContent = "";
+  $("length").textContent = $("note").value.length + " / 1200";
+  receipt = null;
+  buttons();
+  timer = setTimeout(async () => {
+    const f = new FormData($("editor"));
+    f.set("align", align);
+    if (sample) f.set("sample", "yes");
+    try {
+      const blob = await (await post("/preview", f)).blob();
+      if (n === revision) show(blob);
+    } catch (e) {
+      if (n === revision) show(null, e.message);
+    }
+  }, 180);
+}
+$("align").onclick = (e) => {
+  if (!e.target.dataset.align) return;
+  align = e.target.dataset.align;
+  for (const b of $("align").children)
+    b.classList.toggle("selected", b === e.target);
+  update();
+};
+$("choose").onclick = () => $("photo").click();
+$("remove").onclick = () => {
+  $("photo").value = "";
+  picture();
+};
+function picture() {
+  sample = false;
+  const file = $("photo").files[0];
+  URL.revokeObjectURL($("thumb").src);
+  $("thumb").hidden = $("remove").hidden = $("modes").hidden = !file;
+  if (file) $("thumb").src = URL.createObjectURL(file);
+  $("filename").textContent = file ? file.name : "+ Add a picture";
+  update();
+}
+$("photo").onchange = picture;
+$("drop").ondragover = (e) => e.preventDefault();
+$("drop").ondrop = (e) => {
+  e.preventDefault();
+  $("photo").files = e.dataTransfer.files;
+  picture();
+};
+$("editor").oninput = update;
+$("save").onclick = () => {
+  const link = document.createElement("a");
+  link.href = $("preview").src;
+  link.download = "receipt.png";
+  link.click();
+};
+async function submit(path) {
+  if (busy) return;
+  busy = true;
+  buttons();
+  $("feedback").textContent = path === "/send" ? "Sending…" : "Printing…";
+  try {
+    await post(path, path.startsWith("/inbox") ? null : receipt);
+    $("feedback").textContent =
+      path === "/send"
+        ? peer
+          ? "Delivered to " + peer + "’s mailbox."
+          : "Delivered to the other mailbox."
+        : "Sent to the printer.";
+    refresh();
+  } catch (e) {
+    $("feedback").textContent = e.message;
+  } finally {
+    busy = false;
+    buttons();
+  }
+}
+$("editor").onsubmit = (e) => {
+  e.preventDefault();
+  submit("/print");
+};
+$("send").onclick = () => (state.url ? submit("/send") : settings());
+$("again").onclick = () => submit("/inbox/" + selected);
+function settings() {
+  const f = $("pair").elements;
+  f.url.value = state.url || "";
+  f.words.value = "";
+  $("advanced").open = false;
+  $("join").hidden = !!state.url;
+  $("connected").hidden = !state.url;
+  $("savePair").textContent = state.url ? "Save settings" : "Pair printers";
+  $("owner").hidden = true;
+  $("codebox").hidden = true;
+  if (state.url) {
+    fetch("/owner")
+      .then((r) => r.json())
+      .then((data) => {
+        $("owner").hidden = !data.owner;
+      })
+      .catch(() => {});
+  }
+  f.key.value = "";
+  f.key.placeholder = state.url
+    ? "Leave blank to keep current key"
+    : "Paste your private key";
+  f.auto.checked = !!state.auto;
+  $("unpair").hidden = !state.url;
+  $("error").textContent = "";
+  $("settings").showModal();
+}
+$("gear").onclick = settings;
+$("close").onclick = () => $("settings").close();
+$("settings").onclose = () => {
+  $("pair").elements.key.value = "";
+  $("pair").elements.words.value = "";
+  $("words").textContent = "";
+};
+$("invite").onclick = async () => {
+  $("invite").disabled = true;
+  $("error").textContent = "";
+  try {
+    const data = await (await post("/invite")).json();
+    if ($("settings").open) {
+      $("words").textContent = data.words;
+      $("codebox").hidden = false;
+    }
+  } catch (e) {
+    $("error").textContent = e.message;
+  } finally {
+    $("invite").disabled = false;
+  }
+};
+$("revoke").onclick = async () => {
+  if (!confirm("Cancel the code and disconnect the printer paired by words?"))
+    return;
+  try {
+    await post("/revoke");
+    $("words").textContent = "";
+    $("codebox").hidden = true;
+    $("error").textContent = "Code and paired access revoked.";
+  } catch (e) {
+    $("error").textContent = e.message;
+  }
+};
+$("unpair").onclick = () => {
+  if (
+    !confirm(
+      "Remove the saved mailbox from this computer? You will need a new code or the original key to reconnect.",
+    )
+  )
+    return;
+  $("pair").elements.url.value = "";
+  $("pair").requestSubmit();
+};
+$("pair").onsubmit = async (e) => {
+  e.preventDefault();
+  const form = new FormData($("pair"));
+  if (!state.url && !form.get("words").trim() && !form.get("key").trim()) {
+    $("error").textContent = "Enter the six words you received.";
+    return;
+  }
+  if (!state.url && form.get("key").trim() && !form.get("url").trim()) {
+    $("error").textContent = "Enter the URL for this key.";
+    return;
+  }
+  $("savePair").disabled = true;
+  try {
+    await post("/settings", form);
+    $("settings").close();
+    await refresh();
+    $("feedback").textContent = state.url
+      ? "Mailbox connected."
+      : "Disconnected.";
+  } catch (err) {
+    $("error").textContent = err.message;
+  } finally {
+    $("savePair").disabled = false;
+  }
+};
+async function letters() {
+  const list = $("letters");
+  list.replaceChildren();
+  const items = state.inbox || [];
+  $("again").hidden = !items.length || state.senderOnly;
+  if (!items.length) {
+    list.textContent = state.url
+      ? "No receipts yet."
+      : "Pair your printers in Settings to receive notes here.";
+    show(null, "Your inbox is empty.");
+    return;
+  }
+  if (!items.some(([id]) => id === selected)) selected = items[0][0];
+  for (const [id, date, status] of items) {
+    const b = document.createElement("button");
+    b.textContent = new Date(date * 1000).toLocaleString() + " · " + status;
+    b.onclick = () => {
+      selected = id;
+      letters();
+    };
+    if (selected === id) b.className = "selected";
+    list.append(b);
+  }
+  const n = ++revision;
+  show(null, "Loading…");
+  try {
+    const res = await fetch("/inbox/" + selected);
+    if (!res.ok) throw Error();
+    const image = await res.blob();
+    if (n === revision) show(image);
+  } catch {
+    if (n === revision) show(null, "Could not load receipt.");
+  }
+}
+function tab(inbox) {
+  clearTimeout(timer);
+  revision++;
+  $("editor").hidden = inbox;
+  $("inbox").hidden = !inbox;
+  $("mail").classList.toggle("active", inbox);
+  $("compose").classList.toggle("active", !inbox);
+  $("heading").textContent = inbox
+    ? peer
+      ? "From " + peer
+      : "Inbox"
+    : "New receipt";
+  $("feedback").textContent = "";
+  inbox ? letters() : update();
+}
+$("compose").onclick = () => tab(false);
+$("mail").onclick = () => tab(true);
+async function refresh() {
+  try {
+    state = await (await fetch("/status")).json();
+    if (peerURL !== state.url) {
+      peerURL = state.url;
+      peer = "";
+      $("destination").textContent = state.url
+        ? "Send receipt"
+        : "Pair printers";
+      if (state.url) {
+        const url = state.url;
+        fetch("/owner")
+          .then(async (r) => {
+            if (!r.ok) throw Error();
+            const data = await r.json();
+            if (peerURL !== url) return;
+            peer = data.peer || "";
+            $("destination").textContent = peer
+              ? "Send to " + peer
+              : "Send receipt";
+            $("connected").textContent = peer
+              ? "Connected to " + peer
+              : "Mailbox connected";
+            if (!$("inbox").hidden && peer)
+              $("heading").textContent = "From " + peer;
+          })
+          .catch(() => {
+            peerURL = null;
+          });
+      }
+    }
+    $("print").hidden = !!state.senderOnly;
+    $("pair").elements.auto.closest("label").hidden = !!state.senderOnly;
+    const usb = state.senderOnly
+      ? "Send only"
+      : state.usb
+        ? "TM-T88V connected"
+        : "USB offline";
+    $("usb").textContent = state.label ? state.label + " · " + usb : usb;
+    if (state.label) document.title = state.label + " | Paperpal";
+    $("usb").classList.toggle("on", state.usb);
+    $("warning").textContent = state.error;
+    $("count").textContent =
+      state.inbox.filter((row) => row[2] === "New").length || "";
+    const key = JSON.stringify([state.inbox, state.url]);
+    if (key !== lastList && !$("inbox").hidden) letters();
+    lastList = key;
+  } catch {
+    $("warning").textContent = "Cannot reach the local Paperpal app.";
+  }
+}
+update();
+refresh();
+setInterval(refresh, 5000);

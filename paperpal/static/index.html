@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Paperpal</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <div class="brand">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M12 4H36V17H12Z" fill="white" />
+            <rect x="3" y="14" width="42" height="24" rx="7" fill="#ff784a" />
+            <path
+              d="M10 27H38M13 27V45L18 42L24 45L30 42L35 45V27"
+              fill="white"
+            />
+            <path d="M18 33v2m12-2v2m-9 1q3 4 6 0M9 20h4" /></svg
+          >Paperpal
+        </div>
+        <nav>
+          <button id="compose" class="active">Compose</button
+          ><button id="mail">Inbox <span id="count"></span></button>
+        </nav>
+        <button id="gear" aria-label="Settings">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 7h5m4 0h9M3 17h10m4 0h4" />
+            <circle cx="10" cy="7" r="2.5" />
+            <circle cx="15" cy="17" r="2.5" /></svg
+          >Settings
+        </button>
+      </div>
+    </header>
+    <main>
+      <div class="top">
+        <h1 id="heading">New receipt</h1>
+        <span id="usb">Checking USB…</span>
+      </div>
+      <div class="workspace">
+        <section>
+          <form id="editor">
+            <div class="row">
+              <label for="note">Message</label><small id="length"></small>
+            </div>
+            <div class="box">
+              <div class="toolbar">
+                <select name="size" aria-label="Text size">
+                  <option value="24">Small</option>
+                  <option value="30" selected>Medium</option>
+                  <option value="42">Large</option>
+                </select>
+                <div id="align">
+                  <button
+                    type="button"
+                    aria-label="Align left"
+                    data-align="left"
+                  ></button
+                  ><button
+                    type="button"
+                    class="selected"
+                    aria-label="Center"
+                    data-align="center"
+                  ></button
+                  ><button
+                    type="button"
+                    aria-label="Align right"
+                    data-align="right"
+                  ></button>
+                </div>
+              </div>
+              <textarea
+                id="note"
+                maxlength="1200"
+                name="text"
+                placeholder="Write a note…"
+              >
+Wish you were here!</textarea>
+            </div>
+            <div class="row">
+              <label for="photo">Picture</label><small>Optional</small>
+            </div>
+            <input
+              type="file"
+              hidden
+              id="photo"
+              name="image"
+              accept="image/png,image/jpeg,image/webp"
+            />
+            <div class="attach" id="drop">
+              <button type="button" id="choose">
+                <img id="thumb" alt="" src="/static/moon.png" /><span
+                  id="filename"
+                  >Mountains.png</span
+                ></button
+              ><button type="button" id="remove" aria-label="Remove picture">
+                ×
+              </button>
+            </div>
+            <div class="modes" id="modes">
+              <span>Image style</span
+              ><select name="mode" aria-label="Image style">
+                <option value="dots">Dithered</option>
+                <option value="ink">Solid ink</option>
+              </select>
+            </div>
+            <div class="actions">
+              <button id="print" class="primary" disabled>
+                <svg viewBox="0 0 24 24">
+                  <path
+                    d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v8H6zM6 11h1"
+                  /></svg
+                >Print here
+              </button>
+              <button id="send" type="button">
+                <svg viewBox="0 0 24 24">
+                  <path d="M21 3L3 10l8 3 3 8zM11 13L21 3" /></svg
+                ><span id="destination">Pair printers</span>
+              </button>
+            </div>
+          </form>
+          <div hidden id="inbox">
+            <div id="letters"></div>
+            <button hidden id="again" class="primary">
+              Print this receipt
+            </button>
+          </div>
+          <p role="status" id="feedback"></p>
+          <p id="warning"></p>
+        </section>
+        <aside>
+          <div class="row">
+            <strong>Preview</strong
+            ><button
+              id="save"
+              aria-label="Save preview as PNG"
+              title="Save PNG"
+            >
+              <svg viewBox="0 0 24 24">
+                <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+              </svg>
+            </button>
+          </div>
+          <div class="stage">
+            <div id="paper" hidden>
+              <img id="preview" alt="Monochrome receipt preview" />
+            </div>
+            <p id="empty"></p>
+          </div>
+        </aside>
+      </div>
+    </main>
+    <dialog id="settings">
+      <form id="pair">
+        <div class="row">
+          <h2>Pair your printers</h2>
+          <button type="button" aria-label="Close" id="close">×</button>
+        </div>
+        <div id="join">
+          <p>
+            Enter the six words you received, in order. Spaces or hyphens both
+            work.
+          </p>
+          <label
+            >Pairing words<input
+              name="words"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder="Enter six words"
+          /></label>
+        </div>
+        <p id="connected" hidden>Mailbox connected</p>
+        <div hidden id="owner">
+          <button type="button" class="primary" id="invite">
+            Create pairing code
+          </button>
+          <div id="codebox" hidden>
+            <output id="words"></output>
+            <p>
+              Read these words over the phone. They work once for 15 minutes. A
+              new code replaces this one.
+            </p>
+          </div>
+          <button type="button" id="revoke">Revoke paired access</button>
+        </div>
+        <details id="advanced">
+          <summary>Advanced setup</summary>
+          <label
+            >Relay URL<input
+              name="url"
+              type="url"
+              placeholder="https://bobbby.online/paperpal"
+          /></label>
+          <label
+            >Mailbox key<input
+              name="key"
+              type="password"
+              autocomplete="off"
+              placeholder="For the relay owner or self-hosting"
+          /></label>
+        </details>
+        <label class="check"
+          ><input type="checkbox" name="auto" /> Print incoming receipts
+          automatically</label
+        >
+        <p id="error" role="alert"></p>
+        <div class="actions">
+          <button class="primary" id="savePair">Save settings</button
+          ><button type="button" id="unpair">Disconnect</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
