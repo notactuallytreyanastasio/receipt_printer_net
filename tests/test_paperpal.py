@@ -39,6 +39,10 @@ class Printing(unittest.TestCase):
         self.assertEqual(decode(png(page)).tobytes(), page.tobytes())
         self.assertGreater(render("x" * 70).height, render("x").height)
 
+    def test_browser_line_endings(self):
+        text = "PRINTER TEST\nEpson TM-T88V\n0123456789"
+        self.assertEqual(png(render(text.replace("\n", "\r\n"))), png(render(text)))
+
     def test_access(self):
         with tempfile.TemporaryDirectory() as folder:
             c = create(folder).test_client()

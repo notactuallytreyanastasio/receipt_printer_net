@@ -3,4 +3,4 @@
 from paperpal import Printer
 
 printer = Printer()
-printer.print("Hello from Paperpal!", image="paperpal/static/moon.png")
+printer.print("Image test", image="paperpal/static/moon.png")

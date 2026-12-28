@@ -11,33 +11,38 @@
     <header>
       <div class="bar">
         <div class="brand">
-          <svg viewBox="0 0 48 48" aria-hidden="true">
-            <path d="M12 4H36V17H12Z" fill="white" />
-            <rect x="3" y="14" width="42" height="24" rx="7" fill="#ff784a" />
+          <svg
+            viewBox="0 0 32 28"
+            aria-hidden="true"
+            shape-rendering="crispEdges"
+            fill="currentColor"
+          >
+            <path d="M6 0h20v8h4v2h2v12h-6v6H6v-6H0V10h2V8h4z" />
             <path
-              d="M10 27H38M13 27V45L18 42L24 45L30 42L35 45V27"
               fill="white"
+              d="M8 2h16v6H8zM2 10h28v10h-4v-4H6v4H2zM8 18h16v8H8z"
             />
-            <path d="M18 33v2m12-2v2m-9 1q3 4 6 0M9 20h4" /></svg
+            <path d="M4 12h4v2H4zm6 8h12v1H10zm0 3h9v1h-9z" /></svg
           >Paperpal
         </div>
-        <nav>
-          <button id="compose" class="active">Compose</button
-          ><button id="mail">Inbox <span id="count"></span></button>
+        <nav aria-label="Main">
+          <button id="compose" class="active">Compose</button>
+          <button id="mail">Inbox <span id="count"></span></button>
+          <button id="gear">Settings</button>
+          <a
+            href="https://bobbby.online/paperpal/setup"
+            target="_blank"
+            rel="noreferrer"
+            >Help</a
+          >
         </nav>
-        <button id="gear" aria-label="Settings">
-          <svg viewBox="0 0 24 24">
-            <path d="M3 7h5m4 0h9M3 17h10m4 0h4" />
-            <circle cx="10" cy="7" r="2.5" />
-            <circle cx="15" cy="17" r="2.5" /></svg
-          >Settings
-        </button>
       </div>
     </header>
     <main>
+      <div class="titlebar"><h1 id="heading">New receipt</h1></div>
       <div class="top">
-        <h1 id="heading">New receipt</h1>
         <span id="usb">Checking USB…</span>
+        <button id="test" type="button">Load test receipt</button>
       </div>
       <div class="workspace">
         <section>
@@ -75,12 +80,11 @@
                 id="note"
                 maxlength="1200"
                 name="text"
-                placeholder="Write a note…"
-              >
-Wish you were here!</textarea>
+                placeholder="Enter a message"
+              ></textarea>
             </div>
             <div class="row">
-              <label for="photo">Picture</label><small>Optional</small>
+              <label for="photo">Image</label><small>PNG, JPEG, WebP</small>
             </div>
             <input
               type="file"
@@ -90,34 +94,21 @@ Wish you were here!</textarea>
               accept="image/png,image/jpeg,image/webp"
             />
             <div class="attach" id="drop">
-              <button type="button" id="choose">
-                <img id="thumb" alt="" src="/static/moon.png" /><span
-                  id="filename"
-                  >Mountains.png</span
-                ></button
-              ><button type="button" id="remove" aria-label="Remove picture">
-                ×
-              </button>
+              <button type="button" id="choose">Choose file…</button>
+              <span id="filename">No file selected</span>
+              <button type="button" id="remove" hidden>Remove</button>
             </div>
-            <div class="modes" id="modes">
-              <span>Image style</span
-              ><select name="mode" aria-label="Image style">
+            <div class="modes" id="modes" hidden>
+              <span>Image conversion</span
+              ><select name="mode" aria-label="Image conversion">
                 <option value="dots">Dithered</option>
-                <option value="ink">Solid ink</option>
+                <option value="ink">Black and white</option>
               </select>
             </div>
             <div class="actions">
-              <button id="print" class="primary" disabled>
-                <svg viewBox="0 0 24 24">
-                  <path
-                    d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v8H6zM6 11h1"
-                  /></svg
-                >Print here
-              </button>
+              <button id="print" class="primary" disabled>Print here</button>
               <button id="send" type="button">
-                <svg viewBox="0 0 24 24">
-                  <path d="M21 3L3 10l8 3 3 8zM11 13L21 3" /></svg
-                ><span id="destination">Pair printers</span>
+                <span id="destination">Pair printers</span>
               </button>
             </div>
           </form>
@@ -132,39 +123,28 @@ Wish you were here!</textarea>
         </section>
         <aside>
           <div class="row">
-            <strong>Preview</strong
-            ><button
-              id="save"
-              aria-label="Save preview as PNG"
-              title="Save PNG"
-            >
-              <svg viewBox="0 0 24 24">
-                <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
-              </svg>
-            </button>
+            <strong>Print preview</strong
+            ><button id="save" disabled>Save PNG…</button>
           </div>
           <div class="stage">
             <div id="paper" hidden>
               <img id="preview" alt="Monochrome receipt preview" />
             </div>
-            <p id="empty"></p>
+            <p id="empty">No preview</p>
           </div>
         </aside>
       </div>
     </main>
     <dialog id="settings">
       <form id="pair">
-        <div class="row">
-          <h2>Pair your printers</h2>
+        <div class="titlebar">
+          <h2>Printer settings</h2>
           <button type="button" aria-label="Close" id="close">×</button>
         </div>
         <div id="join">
-          <p>
-            Enter the six words you received, in order. Spaces or hyphens both
-            work.
-          </p>
+          <p>Separate the six words with spaces or hyphens.</p>
           <label
-            >Pairing words<input
+            >Pairing code<input
               name="words"
               autocomplete="off"
               autocapitalize="none"
@@ -180,8 +160,8 @@ Wish you were here!</textarea>
           <div id="codebox" hidden>
             <output id="words"></output>
             <p>
-              Read these words over the phone. They work once for 15 minutes. A
-              new code replaces this one.
+              Valid for one use within 15 minutes. Creating a new code cancels
+              this one.
             </p>
           </div>
           <button type="button" id="revoke">Revoke paired access</button>

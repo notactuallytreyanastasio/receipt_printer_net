@@ -36,7 +36,7 @@ def render(text="", photo=None, size=30, align="center", dither=True):
         raise ValueError("Unknown alignment")
     face = font(size)
     lines = []
-    for paragraph in text.strip().expandtabs(2).split("\n") if text.strip() else []:
+    for paragraph in text.strip().expandtabs(2).splitlines():
         while face.getlength(paragraph) > WIDTH - 32:
             end = 1
             while (
@@ -52,7 +52,7 @@ def render(text="", photo=None, size=30, align="center", dither=True):
             lines.append(paragraph[:end])
             paragraph = paragraph[end:].lstrip()
             if len(lines) > 80:
-                raise ValueError("Shorten your note.")
+                raise ValueError("Shorten the message.")
         lines.append(paragraph)
     step = int(size * 1.4)
     y = 26 + step * len(lines)
@@ -77,7 +77,7 @@ def render(text="", photo=None, size=30, align="center", dither=True):
     if height > MAX_HEIGHT:
         raise ValueError("This receipt is too long. Shorten your message.")
     if not lines and not picture:
-        raise ValueError("Write a message or add a picture.")
+        raise ValueError("Enter a message or select an image.")
     page = Image.new("1", (WIDTH, height), 1)
     pen = ImageDraw.Draw(page)
     x, anchor = {

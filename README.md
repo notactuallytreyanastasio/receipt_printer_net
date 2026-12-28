@@ -1,100 +1,101 @@
-# Paperpal · receipt_printer_net
+# Paperpal
 
-Turn an Epson TM-T88V into a tiny mailbox. Type a note, add a picture and see the black-and-white preview before printing. Send the same postcard to a second printer over the internet. The two computers can be online at different times.
+Paperpal prints text and images on an Epson TM-T88V over USB. It runs locally and opens in a browser. A private relay lets two computers exchange receipts without being online at the same time.
 
-![Sample mountain postcard drawn by the included Python example](paperpal/static/moon.png)
+[Ubuntu setup guide](https://bobbby.online/paperpal/setup) · [Relay configuration](RELAY.md) · [Agent guide](#agent-guide)
 
-[First print](#first-print-on-ubuntu) · [Pair by phone](#pair-by-phone) · [Startup options](#startup-options) · [Python examples](#make-your-own-receipt) · [Agent guide](#agent-guide)
+## Ubuntu installation
 
-## First print on Ubuntu
+Use Ubuntu Desktop 22.04 or later with Python 3.10 or later. The printer’s USB ID is `04b8:0202`. You can preview receipts without a printer.
 
-You need Ubuntu Desktop 22.04 or newer, a USB cable, power and a roll of thermal paper. The supported USB ID is `04b8:0202`. You can try the preview with no printer attached.
-
-1. Place the project somewhere you plan to keep it. If you downloaded the ZIP, unzip it and open a terminal in the extracted folder. Otherwise run these two commands with Git installed.
-
-   ```bash
-   git clone https://github.com/notactuallytreyanastasio/receipt_printer_net.git
-   cd receipt_printer_net
-   ```
-
-2. Run the installer as your ordinary desktop user.
+1. Connect the printer to power and USB. Load thermal paper, close the cover and turn on the printer.
+2. [Download and extract the ZIP](https://github.com/notactuallytreyanastasio/receipt_printer_net/archive/refs/heads/main.zip) or clone the repository. Keep the folder in a permanent location.
+3. Open a terminal in the folder containing `setup.sh`. Run the installer as your regular user.
 
    ```bash
    bash setup.sh
    ```
 
-   It asks for sudo to install Ubuntu packages and an Epson USB rule. It also creates a Python environment, an Applications shortcut and a local background service. Choose **Only when opened** or opt into **Start at boot**.
-3. Reconnect the USB cable once setup finishes. Paperpal opens in your browser. If you closed it, open **Paperpal** from Applications.
-4. When you see **TM-T88V connected**, click **Print here**. The first postcard should show a message above the mountains, then the printer should cut the paper.
+4. Enter your Ubuntu password when prompted. The installer uses sudo to install packages and configure USB access. It also creates a Python virtual environment and an Applications shortcut.
+5. Choose **Only when opened** or **Start at boot**. Reconnect the USB cable after installation.
+6. In Paperpal, confirm that the status reads **TM-T88V connected**. Select **Load test receipt**, then **Print here**. Check the text, image and paper cut.
 
-Click the mountain thumbnail to choose your own PNG, JPEG or WebP. Click × for text alone. Try **Dithered** for a photo or **Solid ink** for a drawing. The download button saves a PNG without using paper. Local printing works offline.
+Reopen Paperpal from Applications. If you move the project folder, run setup again.
 
-## Pair by phone
+## Printing
 
-**Got six words?** Open **Settings**, type them in order and click **Pair printers**. Uppercase, lowercase, spaces and hyphens work. Leave Advanced setup closed when using the default relay. Your send button will show the other person's name if configured.
+In **Compose**, enter a message or select **Choose file** to attach a PNG, JPEG or WebP image. Use **Dithered** for photographs and **Black and white** for line drawings. Check the preview, then select **Print here** or **Save PNG**. Local printing works offline.
 
-**Giving someone a code?** On the owner computer, open **Settings → Create pairing code**. Read the six words privately. Each code works once for 15 minutes. Generating another cancels the unused code. Pairing a new guest replaces the previous guest's access. **Revoke paired access** cancels both a pending code and an active guest credential.
+## Pairing
 
-**Starting a new pair?** The default relay at `https://bobbby.online/paperpal` is invitation-only. You can [host your own relay](RELAY.md) for two computers. Use Advanced setup for a custom relay URL.
+The default relay is invitation-only. To operate an independent pair, follow the [relay instructions](RELAY.md).
 
-Send a short note. The other computer checks the relay about every eight seconds while running. A note waits on the relay for up to seven days. After download it's in the local **Inbox**. Select a note to preview or print it. Sending confirms mailbox delivery. **Sent to USB** means the print data transferred. Check the paper before retrying.
+1. On the owner’s computer, select **Settings → Create pairing code**. Read the six words to the recipient privately.
+2. On the receiving computer, open **Settings** and enter the words in order. Separate them with spaces or hyphens. Leave **Advanced setup** closed for the default relay.
+3. Select **Pair printers**. Confirm the recipient’s name on the send button if the relay provides one.
 
-## Startup options
+Each code works once and expires after 15 minutes or eight incorrect attempts. Creating a new code cancels an unused code. Redeeming it replaces the previous guest’s access. **Revoke paired access** disconnects the guest and cancels any pending code.
 
-| Choice | What happens |
+The relay holds undelivered receipts for seven days. While running, Paperpal checks for messages about every eight seconds. Open **Inbox** to view or reprint a receipt. **Sent to USB** confirms data transfer. Check the paper before retrying.
+
+## Startup and automatic printing
+
+| Setting | Behavior |
 | --- | --- |
-| **Only when opened** (default) | Launch Paperpal from Applications. Closing the tab leaves the listener running for this login session. |
-| **Start at boot** | A system service runs as your user before sign-in. The project folder and home directory must be available at boot. |
-| **Print incoming receipts automatically** | Separate checkbox in Settings, off by default. With this on, each new note goes to the connected printer. Failed attempts stay in Inbox for manual printing. |
+| Only when opened (default) | The listener starts when you open Paperpal. Closing the browser tab leaves it running for the login session. |
+| Start at boot | A system service runs under your account before sign-in. The project and home directory must be available at boot. |
+| Print incoming receipts automatically | A separate option in Settings, off by default. Failed prints remain in Inbox for manual printing. |
 
-To change your startup choice later, open a terminal in the project folder and run `./startup.sh on` or `./startup.sh off`. Reconnect the cable after enabling. To stop the on-demand listener for this session run `systemctl --user stop paperpal.service`. Rerun setup if you move the folder.
+Run `./startup.sh on` or `./startup.sh off` from the installation folder to change boot behavior. Reconnect the USB cable after enabling it. To stop the on-demand listener for this session, run `systemctl --user stop paperpal.service`.
 
-The app listens on [127.0.0.1:8765](http://127.0.0.1:8765/) and trusts users on that computer. Use boot mode only on a trusted machine. Keep the local interface off the public internet. Pairing is saved on the computer. Nothing needs to be entered on the printer itself.
+The [local interface](http://127.0.0.1:8765/) is accessible to other users of the computer. Enable boot mode only on a trusted system. Keep the interface off the public internet.
 
-### macOS
+## macOS
 
-Install Homebrew and Python 3.12. Run `PYTHON=python3.12 bash setup.sh` once, then `./run.sh` for later sessions. Leave the Terminal window open to receive messages. Control-C stops the app. Boot setup is specific to Ubuntu.
+With Homebrew and Python 3.12 installed, run `PYTHON=python3.12 bash setup.sh` once. Use `./run.sh` for subsequent sessions. Keep Terminal open to receive messages. Press Control-C to stop the app. Boot configuration is specific to Ubuntu.
 
 ## Make your own receipt
 
-After setup, run `source .venv/bin/activate` and start `python` from the project folder.
+From the project folder run `source .venv/bin/activate`, then `python`. This example saves a preview without printing.
 
 ```python
 from paperpal import Printer
 
 printer = Printer()
-printer.preview("Postcard #1", image="paperpal/static/moon.png").save("practice.png")
+printer.preview("Print test", image="paperpal/static/moon.png").save("practice.png")
 ```
 
-Open practice.png. When you're ready to use paper, try `printer.text("Hello from Python!", size=42)`. Each call to `print`, `image` or `text` prints and cuts one receipt. Text sizes are 24, 30 and 42. Try `align="left"` or `dither=False`.
+To print, run `printer.text("Print test", size=42)`. Each call to `print`, `image` or `text` prints and cuts one receipt. Text sizes are 24, 30 and 42 pixels. Use `align="left"` for left alignment or `dither=False` for a fixed black-and-white threshold.
 
-| Example command | Effect |
+| Command | Result |
 | --- | --- |
-| `python -m examples.landscape` | Draws a PNG in the current folder. Edit the coordinates to move the sun. |
-| `python -m examples.hello` | Prints one picture postcard |
-| `python -m examples.fortune` | Prints one random prediction |
-| `python -m examples.send` | Sends a real note through the running paired app |
+| `python -m examples.landscape` | Saves a PNG in the current directory |
+| `python -m examples.hello` | Prints a sample image and text |
+| `python -m examples.fortune` | Prints a random message |
+| `python -m examples.send` | Sends a receipt through the running paired app |
 
 ## Troubleshooting
 
-- **USB offline** — Check power, paper and USB. On Ubuntu, `lsusb` should show `04b8:0202`. Connect just one matching printer and close other printer utilities. Don't run the app as root.
-- **No mail** — Check Settings on each computer. If a code expired or had eight incorrect attempts, request a new one. Check Inbox before resending.
-- **App unavailable** — Open Paperpal from Applications. For on-demand logs use `journalctl --user -u paperpal.service -n 30`. For boot mode use `journalctl -u "paperpal-$(id -u).service" -n 30`.
-- **Cut-off image** — The default width is 512 dots. The available widths are 360, 384, 420, 512 and 576. Check the printer's paper configuration before changing it.
-- **Privacy** — Keys and downloaded notes live in `~/.paperpal/paperpal.sqlite` on Linux. New Mac installs use `~/Library/Application Support/Paperpal/`. Disconnecting forgets the pairing and keeps existing notes. The inbox displays the most recent 50. The relay operator can read queued images.
+- **USB offline.** Check power and USB. On Ubuntu, `lsusb` should list `04b8:0202`. Connect one matching printer and close other printer utilities. Run Paperpal as your regular user.
+- **Missing receipt.** Check the connection in Settings. Request a fresh pairing code if necessary. Check Inbox before resending.
+- **App unavailable.** Open Paperpal from Applications. For on-demand logs, run `journalctl --user -u paperpal.service -n 30`. For boot mode, run `journalctl -u "paperpal-$(id -u).service" -n 30`.
+- **Image cut off.** Check the paper width. The default is 512 dots. The available widths are 360, 384, 420, 512 and 576.
+
+Paperpal stores keys and receipts in `~/.paperpal/paperpal.sqlite` on Linux. New Mac installations use `~/Library/Application Support/Paperpal/`. Disconnecting removes the pairing and keeps downloaded receipts. Inbox displays the latest 50. The relay operator can read queued images.
 
 ## Agent guide
 
-Run commands from the repository root. Python 3.10+ and a working venv module are required. For a clean development check, use a separate environment. This path does not install desktop services, contact a production mailbox or print.
+Run these checks from the repository root with Python 3.10 or later and the venv module. They use temporary loopback relays, synthetic keys and mocked USB writes. They do not install services, access a production mailbox or print.
 
 ```bash
 python3 -m venv .venv-test
 .venv-test/bin/python -m pip install -r requirements.txt
 .venv-test/bin/python -m unittest discover -s tests -v
 for file in setup.sh startup.sh open.sh run.sh; do bash -n "$file" || exit 1; done
+bash tests/startup.sh
 ```
 
-Expect an exit status of zero and `OK`. Tests start temporary loopback relays, use synthetic keys and mock hardware writes. For an isolated GUI check, run the following and open [the test window](http://127.0.0.1:8875/). Expect a mountain preview and a pairing button. Stop with Control-C.
+Expect exit status zero and `OK` from unittest. For an isolated interface check, start the following process and open [the test window](http://127.0.0.1:8875/). Select **Load test receipt** and verify the preview shows three lines of text and a mountain image. Stop with Control-C.
 
 ```bash
 PAPERPAL_HOME="$(mktemp -d)" PAPERPAL_PORT=8875 PAPERPAL_HEADLESS=1 PAPERPAL_SENDER_ONLY=1 .venv-test/bin/python -m paperpal
@@ -103,10 +104,10 @@ PAPERPAL_HOME="$(mktemp -d)" PAPERPAL_PORT=8875 PAPERPAL_HEADLESS=1 PAPERPAL_SEN
 | Path | Responsibility |
 | --- | --- |
 | `paperpal/printout.py` | Pillow rendering, USB discovery and ESC/POS commands |
-| `paperpal/app.py` | Local HTTP API, private config, SQLite inbox and polling |
-| `paperpal/static/` | HTML, CSS and plain JavaScript. No build step |
-| `paperpal/relay.py` | Optional two-mailbox HTTPS backend behind a reverse proxy |
-| `setup.sh`, `startup.sh`, `open.sh` | Ubuntu install, startup selection and desktop launch |
-| `tests/` | Rendering, authentication, pairing, delivery and retry tests |
+| `paperpal/app.py` | Local HTTP API, configuration, SQLite inbox and polling |
+| `paperpal/static/` | HTML, CSS and JavaScript, served without a build step |
+| `paperpal/relay.py` | Optional two-mailbox relay behind an HTTPS reverse proxy |
+| `setup.sh`, `startup.sh`, `open.sh` | Ubuntu installation, startup selection and desktop launch |
+| `tests/` | Rendering, authentication, pairing, delivery and startup checks |
 
-The desktop process reads `PAPERPAL_HOME` (state directory), `PAPERPAL_PORT` (8765), `PAPERPAL_WIDTH` (512), `PAPERPAL_LABEL` (optional display label), `PAPERPAL_HEADLESS=1` (skip browser launch) and `PAPERPAL_SENDER_ONLY=1` (disable USB writes from the web app). Keep real keys, pairing words, databases, private images and machine-specific settings out of commits, screenshots and logs.
+The desktop process reads `PAPERPAL_HOME` (state directory), `PAPERPAL_PORT` (8765), `PAPERPAL_WIDTH` (512), `PAPERPAL_LABEL` (optional display label), `PAPERPAL_HEADLESS=1` (skip browser launch) and `PAPERPAL_SENDER_ONLY=1` (disable USB writes from the web app). Exclude real keys, pairing codes, databases, personal images and local settings from commits, screenshots and logs.

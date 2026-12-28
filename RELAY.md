@@ -1,10 +1,10 @@
-# Hosting a pair of printers
+# Relay configuration
 
-Use one relay for two installations. It has no public compose page and does not read or change the blog's receipt queue. Both homes make outbound HTTPS requests. Keep the desktop interface on each computer private.
+Each relay serves two computers. Both clients use outbound HTTPS. Expose only the relay through the reverse proxy. Keep the desktop apps on localhost.
 
-## 1. Make two keys on the server
+## 1. Generate server keys
 
-In a private directory outside the repository run the following once. Keep the generated file out of Git. Use A on the owner computer. Keep B on the server when using word pairing. Both keys are permanent and each permits full access to its own mailbox.
+Run this command once in a private directory outside the repository. Use key A on the owner computer. Keep key B on the server when using six-word pairing. Each key permits full access to its mailbox.
 
 ```sh
 umask 077
@@ -18,7 +18,9 @@ PY
 
 ## 2. Start the relay
 
-**With Docker Compose** place the Paperpal checkout in a sibling folder named receipt_printer_net. Add the following service and volume to the existing sections, adjusting the paths and joining the same network as Caddy. Keep the internal port unpublished.
+### Docker Compose
+
+This example assumes the checkout is in a sibling directory named `receipt_printer_net`. Adjust the paths as needed. Add the service to the same network as Caddy and leave port 8770 unpublished.
 
 ```yaml
 services:
@@ -35,7 +37,9 @@ volumes:
 
 Run `docker compose up -d --build paperpal`. The named volume must be writable by UID 10001.
 
-**With a host process** run from the checkout without the Ubuntu desktop installer.
+### Standalone process
+
+Run from the project directory. The desktop installer is unnecessary on the server.
 
 ```sh
 python3 -m venv .venv
@@ -48,9 +52,9 @@ set +a
 
 This binds to 127.0.0.1:8770 and writes relay.sqlite in the working directory. Use a process supervisor to keep it running. Keep the database across restarts and updates.
 
-## 3. Route only the private mailbox API
+## 3. Configure Caddy
 
-Inside the HTTPS site in Caddy place this before the blog's general request handlers. The prefix is stripped before proxying. For Caddy running on the host with the host process, replace paperpal:8770 with 127.0.0.1:8770.
+Place this block before the site’s general request handlers. Caddy removes the prefix before forwarding requests. If both processes run directly on the host, use `127.0.0.1:8770` instead of `paperpal:8770`.
 
 ```caddy
 handle_path /paperpal/* {
@@ -58,7 +62,14 @@ handle_path /paperpal/* {
 }
 ```
 
-Validate and reload your Caddy configuration. Verify that an unauthenticated GET to `https://your-domain.example/paperpal/check` returns 401. Avoid logging Authorization headers. Check that GET /healthz under the same prefix returns 200. On the owner computer, open Settings → Advanced setup, enter `https://your-domain.example/paperpal` and key A, then save. Reopen Settings and select Create pairing code. On the second computer, enter the six words and your custom URL under Advanced setup. Leave the key blank. Try one note each way before enabling automatic printing.
+Validate and reload Caddy. Exclude Authorization headers and request bodies from logs. Confirm that an anonymous request to `/paperpal/healthz` returns HTTP 200 and `/paperpal/check` returns HTTP 401.
+
+## 4. Pair the clients
+
+1. On the owner computer, open **Settings → Advanced setup**. Enter `https://your-domain.example/paperpal` and key A. Save the settings.
+2. Reopen Settings and select **Create pairing code**.
+3. On the second computer, enter the code in **Pairing code** and the custom URL in **Advanced setup**. Leave the key blank. Select **Pair printers**.
+4. Send a test receipt in each direction before enabling automatic printing.
 
 Optional server variables `PAPERPAL_NAME_A` and `PAPERPAL_NAME_B` label the send buttons and inboxes. Use a private environment file. Only authenticated clients receive the other side's display name. Reload the app after changing labels.
 
@@ -68,6 +79,6 @@ POST /invite requires owner access. POST /join exchanges a single-use phrase for
 
 The relay accepts monochrome PNGs only, up to 576 × 2400 dots and 256,000 bytes. Each key sends only to its counterpart and reads only its own mailbox. Limits are six messages per minute per destination and 100 waiting receipts. Messages expire after seven days. The next successful send cleans up old rows. The relay operator can read messages in transit through the service and in storage. There is no end-to-end encryption.
 
-Each listener checks every eight seconds. It saves the note locally before acknowledging it. The relay clears the image on acknowledgment. The local receipt ID prevents repeat automatic printing after a lost acknowledgment. A manual resend creates a new receipt. A USB failure leaves a copy in Inbox for manual retry. Delivery to the mailbox does not confirm a physical print.
+Each listener checks every eight seconds. It saves the note locally before acknowledging it. The relay clears the image on acknowledgment. The client records the relay ID to avoid printing the same receipt twice after a lost acknowledgment. A manual resend creates a new receipt. A USB failure leaves a copy in Inbox for manual retry. Delivery to the mailbox does not confirm a physical print.
 
-Rotate a key by replacing its value in the private file, recreating the service and updating that computer's Settings. Do not reuse your blog token. Keep a single client per key. If you reset the relay database, generate fresh keys to avoid reusing receipt IDs.
+Rotate a key by replacing its value in the private file, recreating the service and updating that computer's Settings. Keep a single client per key. If you reset the relay database, generate fresh keys to avoid reusing receipt IDs.

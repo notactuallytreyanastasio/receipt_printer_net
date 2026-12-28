@@ -3,7 +3,7 @@ let peer = "",
   peerURL = null;
 let state = {},
   align = "center",
-  sample = true,
+  sample = false,
   receipt,
   timer,
   revision = 0,
@@ -19,14 +19,17 @@ const post = async (path, body) => {
   if (!res.ok)
     throw Error(
       (await res.json().catch(() => ({}))).error ||
-        "Something went wrong. Please try again.",
+        "Request failed. Try again.",
     );
   return res;
 };
 function buttons() {
-  $("print").disabled = $("send").disabled = busy || !receipt;
+  $("print").disabled = busy || !receipt;
+  $("send").disabled = busy || (!!state.url && !receipt);
+  $("test").textContent = sample ? "Clear test receipt" : "Load test receipt";
+  $("test").disabled = busy;
   $("save").disabled = !receipt;
-  $("again").disabled = busy;
+  $("again").disabled = busy || !receipt;
 }
 function show(blob, empty = "") {
   receipt = blob;
@@ -44,6 +47,10 @@ function update() {
   $("length").textContent = $("note").value.length + " / 1200";
   receipt = null;
   buttons();
+  if (!$("note").value.trim() && !sample && !$("photo").files.length) {
+    show(null, "No preview");
+    return;
+  }
   timer = setTimeout(async () => {
     const f = new FormData($("editor"));
     f.set("align", align);
@@ -71,10 +78,10 @@ $("remove").onclick = () => {
 function picture() {
   sample = false;
   const file = $("photo").files[0];
-  URL.revokeObjectURL($("thumb").src);
-  $("thumb").hidden = $("remove").hidden = $("modes").hidden = !file;
-  if (file) $("thumb").src = URL.createObjectURL(file);
-  $("filename").textContent = file ? file.name : "+ Add a picture";
+
+  $("remove").hidden = $("modes").hidden = !file;
+
+  $("filename").textContent = file ? file.name : "No file selected";
   update();
 }
 $("photo").onchange = picture;
@@ -83,6 +90,23 @@ $("drop").ondrop = (e) => {
   e.preventDefault();
   $("photo").files = e.dataTransfer.files;
   picture();
+};
+$("test").onclick = () => {
+  if (
+    ($("note").value.trim() || $("photo").files.length) &&
+    !confirm(
+      sample
+        ? "Clear the current receipt?"
+        : "Replace the current receipt with a test print?",
+    )
+  )
+    return;
+  sample = !sample;
+  $("photo").value = "";
+  $("note").value = sample ? "PRINTER TEST\nEpson TM-T88V\n0123456789" : "";
+  $("filename").textContent = sample ? "Mountains.png" : "No file selected";
+  $("remove").hidden = $("modes").hidden = !sample;
+  update();
 };
 $("editor").oninput = update;
 $("save").onclick = () => {
@@ -168,7 +192,7 @@ $("invite").onclick = async () => {
   }
 };
 $("revoke").onclick = async () => {
-  if (!confirm("Cancel the code and disconnect the printer paired by words?"))
+  if (!confirm("Cancel any unused code and disconnect the paired computer?"))
     return;
   try {
     await post("/revoke");
@@ -222,8 +246,8 @@ async function letters() {
   if (!items.length) {
     list.textContent = state.url
       ? "No receipts yet."
-      : "Pair your printers in Settings to receive notes here.";
-    show(null, "Your inbox is empty.");
+      : "Open Settings to pair this computer.";
+    show(null, "No receipt selected");
     return;
   }
   if (!items.some(([id]) => id === selected)) selected = items[0][0];
@@ -251,7 +275,7 @@ async function letters() {
 function tab(inbox) {
   clearTimeout(timer);
   revision++;
-  $("editor").hidden = inbox;
+  $("editor").hidden = $("test").hidden = inbox;
   $("inbox").hidden = !inbox;
   $("mail").classList.toggle("active", inbox);
   $("compose").classList.toggle("active", !inbox);
@@ -297,6 +321,8 @@ async function refresh() {
       }
     }
     $("print").hidden = !!state.senderOnly;
+    $("send").classList.toggle("primary", !!state.senderOnly);
+    buttons();
     $("pair").elements.auto.closest("label").hidden = !!state.senderOnly;
     const usb = state.senderOnly
       ? "Send only"
